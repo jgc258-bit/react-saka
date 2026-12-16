@@ -5,8 +5,15 @@ import {
 
 export function getTreeWriteup(id) {
   const doc = TREE_WRITEUPS[id]
-  if (doc?.body) return { body: doc.body, figures: [], isMarkdown: true }
-  return null
+    if (!doc) return null
+  return {
+    body: doc.body || '',
+    title: doc.title || null,
+    byline: doc.byline || null,
+    hero: doc.hero || [],
+    figures: [],
+    isMarkdown: true,
+  }
 }
 
 export { SPECIES_WRITEUPS, }
