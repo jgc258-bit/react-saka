@@ -276,7 +276,8 @@ async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: hea
     }
   }
 
-  const lines = []   const hero = []
+  const lines = []   
+  const hero = []
   let figN = 0
   for (const b of blocks) {     if (b.hero) {
       try {
