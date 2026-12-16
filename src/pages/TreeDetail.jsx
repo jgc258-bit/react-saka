@@ -17,7 +17,7 @@ const biometricSections = [
       { key: 'trunk_circumference', label: 'Trunk Circumference', unit: 'cm', imperial: { unit: 'in', factor: 0.393701 } },
       { key: 'height', label: 'Height', unit: 'm', imperial: { unit: 'ft', factor: 3.28084 } },
       { key: 'crown_spread', label: 'Crown Spread', unit: 'm', imperial: { unit: 'ft', factor: 3.28084 } },
-      { key: 'year_measured', label: 'Year Measured' },
+      { key: 'year_measured', label: 'Survey Date' },
     ],
   },
 ]
