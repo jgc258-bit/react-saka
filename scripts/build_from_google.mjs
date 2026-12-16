@@ -175,7 +175,7 @@ async function main() {
       trunk_circumference: num(row.trunk_circumference_cm),
       height: num(row.height_m),
       crown_spread: num(row.crown_spread_m),
-      year_measured: num(row.year_measured),
+      year_measured: row.year_measured || null,
       image: first,
       image_2013: prev.image_2013 ?? null,
       image_2025: first,
