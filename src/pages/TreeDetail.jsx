@@ -6,7 +6,7 @@ import { useUnitSystem, formatMeasurement } from '../hooks/useUnitSystem.js'
 import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 import Markdown from '../components/Markdown.jsx'
 
-const PLACEHOLDER = '/saka-logo.svg'
+
 
 const biometricSections = [
   {
@@ -119,7 +119,11 @@ export default function TreeDetail() {
       [...(tree.images || []), tree.image_2013, tree.image_2025, tree.image].filter(Boolean),
     ),
   ]
-  const writeup = getTreeWriteup(tree.id)
+  const writeup = getTreeWriteup(tree.id) 
+  const pageTitle = writeup?.title || tree.title || tree.vernacular
+  const headerPhotos = writeup?.hero?.length
+    ? writeup.hero
+    : [tree.image_2013, tree.image_2025].filter(Boolean).map((src) => ({ src, caption: '' }))
   const isMarkdown = Boolean(writeup?.isMarkdown)
   const paragraphs = !isMarkdown && writeup?.body
     ? writeup.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)
@@ -228,37 +232,35 @@ export default function TreeDetail() {
 
         </div>
 
-        <div className="lg:col-span-2 grid grid-cols-2 gap-2">
-          <div className="relative overflow-hidden bg-forest-900 aspect-[4/3] flex items-center justify-center">
-            {tree.image_2013 ? (
-              <img src={tree.image_2013} alt={`${tree.vernacular} 2013`} className="w-full h-full object-cover" />
-            ) : (
-              <img src={PLACEHOLDER} alt="Sacred Canopy" className="w-20 opacity-30" />
-            )}
-            <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-0.5">2013</div>
-          </div>
-          <div className="relative overflow-hidden bg-forest-900 aspect-[4/3] flex items-center justify-center">
-            {tree.image_2025 ? (
-              <img src={tree.image_2025} alt={`${tree.vernacular} 2025`} className="w-full h-full object-cover" />
-            ) : (
-              <img src={PLACEHOLDER} alt="Sacred Canopy" className="w-20 opacity-30" />
-            )}
-            <div className="absolute top-2 left-2 bg-black/60 text-white text-xs px-2 py-0.5">2025</div>
-          </div>
-          {/* Vid 1 placeholder */}
-          {/* <div className="bg-bark-900 aspect-[4/3] flex items-center justify-center">
-            <p className="text-bark-500 text-xs">Video coming soon</p>
-          </div> */}
-          {/* Vid 2 placeholder */}
-          {/* <div className="bg-bark-900 aspect-[4/3] flex items-center justify-center">
-            <p className="text-bark-500 text-xs">Video coming soon</p>
-          </div> */}
+                <div className="lg:col-span-2 flex flex-col">
+          <h1 className="text-forest-800 text-4xl font-bold leading-tight">{pageTitle}</h1>
+          {writeup?.byline && (
+            <p className="text-bark-500 text-lg mt-1">{writeup.byline}</p>
+          )}
+          {headerPhotos.length > 0 && (
+            <div
+              className="mt-5 flex-1 min-h-0 lg:min-h-[16rem] grid gap-2"
+              style={{ gridTemplateColumns: `repeat(${headerPhotos.length}, minmax(0, 1fr))` }}
+            >
+              {headerPhotos.map((ph) => (
+                <figure key={ph.src} className="flex flex-col border border-sand-200 bg-sand-50 min-h-0">
+                  <div className="relative flex-1 aspect-[3/4] lg:aspect-auto">
+                    <img src={ph.src} alt={ph.caption || pageTitle} className="absolute inset-0 w-full h-full object-cover" />
+                  </div>
+                  {ph.caption && (
+                    <figcaption className="text-bark-400 text-xs italic leading-snug px-2 py-1.5 border-t border-sand-200">
+                      {ph.caption}
+                    </figcaption>
+                  )}
+                </figure>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="max-w-4xl mx-auto px-6 pb-16 border-t border-sand-200 pt-10">
         <section>
-          <h2 className="text-forest-800 font-bold text-2xl mb-6">About this tree</h2>
           {isMarkdown ? (
             <Markdown>{writeup.body}</Markdown>
           ) : paragraphs ? (
