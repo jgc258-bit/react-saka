@@ -234,9 +234,31 @@ async function downloadFigure(uri, kind, slug, n) {
   return `${IMG_URL_BASE}/${kind}/${slug}/${name}`
 }
 
-async function blocksToMarkdown(blocks, kind, slug) {
+async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: heading → byline → image table, at the top of the Doc.
+  // (Title/Subtitle-styled lines such as the tree ID are still skipped.)
+  let title = null
+  let byline = null
+  if (kind === 'trees') {
+    let i = 0
+    if (blocks[i]?.type === 'para' && blocks[i].heading) {
+      title = blocks[i].plain
+      blocks[i].consumed = true
+      i++
+    }
+    if (title && blocks[i]?.type === 'para' && !blocks[i].heading &&
+        blocks[i + 1]?.type === 'image' && blocks[i + 1].group) {
+      byline = blocks[i].plain
+      blocks[i].consumed = true
+      i++
+    }
+    while (blocks[i]?.type === 'image' && blocks[i].group) {
+      blocks[i].hero = true
+      i++
+    }
+  }
+
   let lastImg = null
-  for (const b of blocks) {
+  for (const b of blocks) {     if (b.hero) continue
     if (b.type === 'image') {
       if (!b.caption) b.caption = '' 
       lastImg = b
@@ -254,9 +276,17 @@ async function blocksToMarkdown(blocks, kind, slug) {
     }
   }
 
-  const lines = []
+  const lines = []   const hero = []
   let figN = 0
-  for (const b of blocks) {
+  for (const b of blocks) {     if (b.hero) {
+      try {
+        const src = await downloadFigure(b.uri, kind, slug, ++figN)
+        hero.push({ src, caption: b.caption || '' })
+      } catch (e) {
+        console.warn(`   header photo skipped (${kind}/${slug}): ${e.message}`)
+      }
+      continue
+    }
     if (b.type === 'image') {
       try {
         const src = await downloadFigure(b.uri, kind, slug, ++figN)
@@ -273,7 +303,7 @@ async function blocksToMarkdown(blocks, kind, slug) {
     else if (b.bullet) lines.push('- ' + b.md)
     else lines.push(b.md)
   }
-  return lines.join('\n\n').trim()
+    return { body: lines.join('\n\n').trim(), title, byline, hero }
 }
 
 async function docUrlToMarkdown(url, kind, slug) {
@@ -283,8 +313,8 @@ async function docUrlToMarkdown(url, kind, slug) {
   const { data } = await docs.documents.get({ documentId: id })
   const blocks = docToBlocks(data)
   if (!hasRealContent(blocks)) return null 
-  const md = await blocksToMarkdown(blocks, kind, slug)
-  return md || null
+  const w = await blocksToMarkdown(blocks, kind, slug)
+  return w.body || w.hero.length ? w : null
 }
 
 // ---- main ----
@@ -301,14 +331,14 @@ async function main() {
   for (const t of trees) {
     const id = String(t.id).trim()
     if (!id || !t.writeup_doc) continue
-    const body = await docUrlToMarkdown(t.writeup_doc, 'trees', id)
-    if (body) TREE_WRITEUPS[id] = { body }
+    const w = await docUrlToMarkdown(t.writeup_doc, 'trees', id)
+    if (w) TREE_WRITEUPS[id] = w
   }
   for (const s of species) {
     const slug = String(s.slug || '').trim()
     if (!slug || !s.doc_url) continue
-    const body = await docUrlToMarkdown(s.doc_url, 'species', slug)
-    if (body) SPECIES_WRITEUPS[slug] = { body }
+    const w = await docUrlToMarkdown(s.doc_url, 'species', slug)
+    if (w?.body) SPECIES_WRITEUPS[slug] = { body: w.body }
   }
 
   const SPECIES_SLUGS = {}
