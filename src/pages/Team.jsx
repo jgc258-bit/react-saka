@@ -1,11 +1,9 @@
 import { TEAM } from '../data/team.generated.js'
 
-// Accent colors for the bar beside each name; they repeat down the page.
+// Accent colors for the bar beside each name (same for everyone).
 const ACCENTS = [
   { bar: 'border-forest-600', text: 'text-forest-600' },
-  { bar: 'border-sand-600', text: 'text-sand-700' },
-  { bar: 'border-forest-400', text: 'text-forest-700' },
-  { bar: 'border-bark-500', text: 'text-bark-600' },
+
 ]
 
 function Person({ person, index }) {
