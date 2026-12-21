@@ -13,15 +13,18 @@ function Person({ person, index }) {
   const accent = ACCENTS[index % ACCENTS.length]
   return (
     <article className={`flex flex-col sm:flex-row gap-6 ${photoRight ? 'sm:flex-row-reverse' : ''}`}>
-      <div className="w-full max-w-[16rem] sm:max-w-none sm:w-2/5 shrink-0">
+           <div className="relative w-full max-w-[16rem] sm:max-w-none sm:w-[45%] shrink-0">
+        {/* Sets the smallest the photo can be (a 4:5 portrait). On wider screens
+            the photo then stretches to be as tall as the person's text. */}
+        <div className="aspect-[4/5]" />
         {person.photo ? (
           <img
             src={person.photo}
             alt={person.name}
-            className="w-full aspect-[4/5] object-cover rounded-md bg-sand-100"
+            className="absolute inset-0 w-full h-full object-cover object-[center_30%] rounded-md bg-sand-100"
           />
         ) : (
-          <div className="w-full aspect-[4/5] rounded-md bg-sand-100" />
+          <div className="absolute inset-0 rounded-md bg-sand-100" />
         )}
       </div>
       <div className="flex-1 min-w-0">
