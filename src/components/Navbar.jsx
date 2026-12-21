@@ -22,7 +22,7 @@ const secondaryLinks = [
   { label: 'About', to: '/about' },
 ]
 
-export default function Navbar() {
+export default function Navbar({ locked = false }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [topicsOpen, setTopicsOpen] = useState(false)
   const dropdownRef = useRef(null)
@@ -70,6 +70,7 @@ export default function Navbar() {
           </div>
         </Link>
 
+                {!locked && <>
         <div className="hidden md:flex items-center gap-7">
           {primaryLinks.map(desktopLink)}
 
@@ -120,9 +121,10 @@ export default function Navbar() {
             <Bars3Icon className="w-6 h-6" strokeWidth={2} />
           )}
         </button>
+                </>}
       </div>
 
-      {mobileOpen && (
+      {!locked && mobileOpen && (
         <div className="md:hidden bg-forest-800 border-t border-forest-700 px-5 py-4 flex flex-col gap-1 font-sans">
           {primaryLinks.map(({ label, to }) => (
             <Link key={to} to={to} className="py-2.5 text-sand-200 hover:text-sand-400 text-base font-normal transition-colors border-b border-forest-700">
