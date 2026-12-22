@@ -291,13 +291,22 @@ async function blocksToMarkdown(blocks, kind, slug) {
   if (kind === 'topics') {
     let i = 0
     const isPara = (b) => b?.type === 'para'
-    if (blocks[i]?.type === 'docTitle' || (isPara(blocks[i]) && blocks[i].heading)) {
-      title = blocks[i].plain
+    // A title split over several lines in the Doc is joined back into one.
+    const titleParts = []
+    while (blocks[i]?.type === 'docTitle') {
+      titleParts.push(blocks[i].plain)
       blocks[i].consumed = true
       i++
     }
+    if (!titleParts.length && isPara(blocks[i]) && blocks[i].heading) {
+      titleParts.push(blocks[i].plain)
+      blocks[i].consumed = true
+      i++
+    }
+    if (titleParts.length) title = titleParts.join(' ').replace(/\s+/g, ' ').trim()
+    // Author line: Subtitle style, or a short line (normal or heading style) right under the title.
     if (blocks[i]?.type === 'docSubtitle' ||
-        (title && isPara(blocks[i]) && !blocks[i].heading && !blocks[i].italicOnly && blocks[i].plain.length <= 150)) {
+        (title && isPara(blocks[i]) && !blocks[i].italicOnly && blocks[i].plain.length <= (blocks[i].heading ? 80 : 150))) {
       byline = blocks[i].plain
       blocks[i].consumed = true
       i++
