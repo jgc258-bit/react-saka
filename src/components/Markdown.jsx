@@ -1,19 +1,28 @@
+import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import Lightbox from './Lightbox.jsx'
 
 const components = {
   // A paragraph that is just an image will render the figure directly.
+  // Several photos together (a photo table in the Doc) sit side by side.
   p({ node, children }) {
-    if (node?.children?.length === 1 && node.children[0].tagName === 'img') {
-      return <>{children}</>
+    const kids = node?.children || []
+    const imgs = kids.filter((c) => c.tagName === 'img')
+    const onlyImages = imgs.length > 0 &&
+      kids.every((c) => c.tagName === 'img' || (c.type === 'text' && !c.value.trim()))
+    if (onlyImages && imgs.length > 1) {
+      return <div className="clear-both flex flex-col sm:flex-row gap-3 my-6">{children}</div>
     }
+    if (onlyImages) return <>{children}</>
     return <p className="text-bark-600 text-lg leading-relaxed mb-5">{children}</p>
   },
 
   img({ src, alt, title }) {
     const t = title || ''
-    const cls = t.includes('group')
-      ? 'inline-block w-[31%] align-top mx-[1%] mb-4'
+    const group = t.includes('group')
+    const cls = group
+      ? 'flex-1 min-w-0'
       : t.includes('float-right')
         ? 'sm:float-right sm:w-2/5 sm:ml-6 mb-4'
         : t.includes('float-left')
@@ -21,7 +30,11 @@ const components = {
           : 'my-6 max-w-lg mx-auto'
     return (
       <figure className={`${cls} border border-sand-200 bg-sand-50`}>
-        <img src={src} alt={alt || ''} className="w-full max-h-[75vh] object-contain bg-white" />
+        <img
+          src={src}
+          alt={alt || ''}
+          className={`w-full cursor-zoom-in bg-white ${group ? 'h-56 sm:h-64 object-cover' : 'max-h-[75vh] object-contain'}`}
+        />
         {alt && (
           <figcaption className="text-bark-400 text-xs italic text-center leading-snug px-3 py-2 border-t border-sand-200">
             {alt}
@@ -58,9 +71,15 @@ const components = {
 }
 
 export default function Markdown({ children }) {
+  const [zoom, setZoom] = useState(null)
   if (!children) return null
+  // Clicking a photo opens it full screen.
+  const onClick = (e) => {
+    const img = e.target.closest?.('figure img')
+    if (img) setZoom({ src: img.getAttribute('src'), caption: img.getAttribute('alt') })
+  }
   return (
-    <div className="saka-markdown">
+    <div className="saka-markdown" onClick={onClick}>
      <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         remarkRehypeOptions={{ footnoteLabel: 'Notes' }}
@@ -69,6 +88,7 @@ export default function Markdown({ children }) {
         {children}
       </ReactMarkdown>
       <div className="clear-both" />
+      <Lightbox photo={zoom} onClose={() => setZoom(null)} />
     </div>
   )
 }
