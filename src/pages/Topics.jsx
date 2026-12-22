@@ -1,5 +1,17 @@
 import { Link } from 'react-router-dom'
-import { topics } from '../data/topics.js'
+import { topics as placeholderTopics } from '../data/topics.js'
+import { topicWriteupList } from '../data/writeups.js'
+
+// Topics from the Sheet's "Topics" tab; the old placeholders only show until there are some.
+const topics = topicWriteupList.length
+  ? topicWriteupList.map((w) => ({
+      id: w.id,
+      slug: w.id,
+      title: w.name,
+      bannerImage: w.hero?.[0]?.src || w.gallery?.[0]?.src || '',
+      color: '#1e3d02',
+    }))
+  : placeholderTopics
 
 const PLACEHOLDER = '/saka-logo.svg'
 
@@ -11,7 +23,7 @@ export default function Topics() {
       </div>
 
       <div className="px-8 pb-16">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-0.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
           {topics.map((topic) => (
             <Link
               key={topic.id}
@@ -19,18 +31,21 @@ export default function Topics() {
               className="group relative overflow-hidden block"
               style={{ aspectRatio: '4/3', backgroundColor: topic.color }}
             >
-              <img
-                src={topic.bannerImage}
-                alt={topic.title}
-                onError={(e) => {
-                  e.currentTarget.src = PLACEHOLDER
-                  e.currentTarget.className = 'absolute inset-0 m-auto w-1/3 opacity-30'
-                }}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-black/85 via-black/60 to-transparent" />
-              <div className="absolute bottom-0 left-0 px-4 py-3">
-                <p className="text-white font-medium text-xl leading-snug">{topic.title}</p>
+              {topic.bannerImage ? (
+                <img
+                  src={topic.bannerImage}
+                  alt={topic.title}
+                  onError={(e) => {
+                    e.currentTarget.src = PLACEHOLDER
+                    e.currentTarget.className = 'absolute inset-0 m-auto w-1/3 opacity-30'
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+              ) : (
+                <img src={PLACEHOLDER} alt="" className="absolute inset-0 m-auto w-1/3 opacity-30" />
+              )}
+              <div className="absolute inset-x-0 bottom-0 bg-black/70 px-5 py-4">
+                <p className="text-white font-semibold text-xl leading-snug">{topic.title}</p>
               </div>
             </Link>
           ))}
