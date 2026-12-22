@@ -2,11 +2,18 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { ChevronDownIcon, Bars3Icon, XMarkIcon } from '@heroicons/react/24/outline'
 
+import { topicWriteupList } from '../data/writeups.js'
+
+// The Topics menu lists the topics from the Sheet's "Topics" tab (placeholders until there are some).
 const topicLinks = [
   { label: 'All Topics', to: '/topics' },
-  { label: 'Sacred Space in Bali', to: '/topics/sacred-space' },
-  { label: 'Ritual Experience & Ecology', to: '/topics/ritual-ecology' },
-  { label: 'Green Infrastructure', to: '/topics/green-infrastructure' },
+  ...(topicWriteupList.length
+    ? topicWriteupList.map((t) => ({ label: t.name, to: `/topics/${t.id}` }))
+    : [
+        { label: 'Sacred Space in Bali', to: '/topics/sacred-space' },
+        { label: 'Ritual Experience & Ecology', to: '/topics/ritual-ecology' },
+        { label: 'Green Infrastructure', to: '/topics/green-infrastructure' },
+      ]),
 ]
 
 const primaryLinks = [
