@@ -1,6 +1,8 @@
 import { useParams, Link, Navigate } from 'react-router-dom'
 import { getTopicBySlug, getTreesForTopic } from '../data/topics.js'
 import { ArrowLeftIcon } from '@heroicons/react/24/outline'
+import { getTopicWriteup } from '../data/writeups.js'
+import TopicArticle from './TopicArticle.jsx'
 
 // Vary tag font size by index to mimic a word cloud feel
 const TAG_SIZES = ['text-2xl', 'text-lg', 'text-base', 'text-xl', 'text-sm', 'text-lg', 'text-2xl', 'text-base', 'text-xl', 'text-sm']
@@ -34,6 +36,14 @@ function TreeCard({ tree }) {
 
 export default function TopicDetail() {
   const { slug } = useParams()
+  // A topic with a write-up (Topics tab in the Sheet) gets the article layout.
+  const writeup = getTopicWriteup(slug)
+  if (writeup) return <TopicArticle key={slug} writeup={writeup} />
+  return <PlaceholderTopic slug={slug} />
+}
+
+// The original placeholder topic page (still linked from the map and tree filters).
+function PlaceholderTopic({ slug }) {
   const topic = getTopicBySlug(slug)
 
   if (!topic) return <Navigate to="/topics" replace />
