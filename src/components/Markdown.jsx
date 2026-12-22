@@ -33,11 +33,23 @@ const components = {
   h1: ({ children }) => <h2 className="text-forest-800 font-bold text-2xl mt-8 mb-4">{children}</h2>,
   h2: ({ children }) => <h3 className="text-forest-800 font-bold text-xl mt-8 mb-3">{children}</h3>,
   h3: ({ children }) => <h4 className="text-forest-700 font-bold text-lg mt-6 mb-2">{children}</h4>,
-  a: ({ href, children }) => (
-    <a href={href} className="text-forest-600 hover:text-forest-800 underline" target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  ),
+    a: (props) => {
+    const { href = '', children } = props
+    const rest = { ...props }
+    delete rest.node
+    delete rest.children
+    // Footnote jumps (#…) stay on the page; other links open in a new tab.
+    const internal = href.startsWith('#')
+    return (
+      <a
+        {...rest}
+        className="text-forest-600 hover:text-forest-800 underline"
+        {...(internal ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+      >
+        {children}
+      </a>
+    )
+  },
   ul: ({ children }) => <ul className="list-disc pl-6 mb-5 text-bark-600 text-lg leading-relaxed flex flex-col gap-1">{children}</ul>,
   ol: ({ children }) => <ol className="list-decimal pl-6 mb-5 text-bark-600 text-lg leading-relaxed flex flex-col gap-1">{children}</ol>,
   blockquote: ({ children }) => (
@@ -49,7 +61,11 @@ export default function Markdown({ children }) {
   if (!children) return null
   return (
     <div className="saka-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+     <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        remarkRehypeOptions={{ footnoteLabel: 'Notes' }}
+        components={components}
+      >
         {children}
       </ReactMarkdown>
       <div className="clear-both" />
