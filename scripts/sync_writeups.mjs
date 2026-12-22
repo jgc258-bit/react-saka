@@ -35,7 +35,7 @@ const JPEG_QUALITY = 80
 
 async function optimizeImage(file) {
   const tmp = file + '.tmp'
-  const pipeline = sharp(file).resize({
+  const pipeline = sharp(file).rotate().resize({
     width: MAX_DIM,
     height: MAX_DIM,
     fit: 'inside',
@@ -215,7 +215,10 @@ function docToBlocks(doc) {
       continue
     }
     if (!hadText) continue
-    if (named === 'TITLE' || named === 'SUBTITLE') continue
+    if (named === 'TITLE' || named === 'SUBTITLE') {
+      blocks.push({ type: named === 'TITLE' ? 'docTitle' : 'docSubtitle', plain: plain.trim() })
+      continue
+    }
     const trimmed = plain.trim()
     blocks.push({
       type: 'para',
@@ -257,10 +260,14 @@ async function downloadFigure(uri, kind, slug, n) {
   return `${IMG_URL_BASE}/${kind}/${slug}/${name}`
 }
 
-async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: heading → byline → image table, at the top of the Doc.
-  // (Title/Subtitle-styled lines such as the tree ID are still skipped.)
+async function blocksToMarkdown(blocks, kind, slug) {
+  // Title/Subtitle-styled lines (e.g. the tree ID) are only used on topic pages.
+  if (kind !== 'topics') blocks = blocks.filter((b) => b.type !== 'docTitle' && b.type !== 'docSubtitle')
+
+  // Tree page header: heading → byline → image table, at the top of the Doc.
   let title = null
   let byline = null
+  let intro = ''
   if (kind === 'trees') {
     let i = 0
     if (blocks[i]?.type === 'para' && blocks[i].heading) {
@@ -280,8 +287,45 @@ async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: hea
     }
   }
 
+  // Topic page header: title → author → (banner photo) → italic intro → ***
+  if (kind === 'topics') {
+    let i = 0
+    const isPara = (b) => b?.type === 'para'
+    if (blocks[i]?.type === 'docTitle' || (isPara(blocks[i]) && blocks[i].heading)) {
+      title = blocks[i].plain
+      blocks[i].consumed = true
+      i++
+    }
+    if (blocks[i]?.type === 'docSubtitle' ||
+        (title && isPara(blocks[i]) && !blocks[i].heading && !blocks[i].italicOnly && blocks[i].plain.length <= 150)) {
+      byline = blocks[i].plain
+      blocks[i].consumed = true
+      i++
+    }
+    while (blocks[i]?.type === 'image') {
+      blocks[i].hero = true
+      i++
+    }
+    const introParas = []
+    while (isPara(blocks[i]) && blocks[i].italicOnly && !blocks[i].heading) {
+      introParas.push(blocks[i].md)
+      blocks[i].consumed = true
+      i++
+    }
+    intro = introParas.join('\n\n')
+    if (isPara(blocks[i]) && /^[*\s]{3,}$/.test(blocks[i].plain)) blocks[i].consumed = true // the *** divider
+
+    // Photos after a heading called "Gallery" go to the carousel at the bottom.
+    const g = blocks.findIndex((b) => isPara(b) && b.heading && /^gallery$/i.test(b.plain))
+    if (g >= 0) {
+      blocks[g].consumed = true
+      for (const b of blocks.slice(g + 1)) if (b.type === 'image') b.gallery = true
+    }
+  }
+
   let lastImg = null
-  for (const b of blocks) {     if (b.hero) continue
+  for (const b of blocks) {
+    if (b.hero) continue
     if (b.type === 'image') {
       if (!b.caption) b.caption = '' 
       lastImg = b
@@ -299,15 +343,18 @@ async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: hea
     }
   }
 
-  const lines = []   
+  const lines = []
   const hero = []
+  const gallery = []
   let figN = 0
-  for (const b of blocks) {     if (b.hero) {
+  let lastWasGroup = false
+  for (const b of blocks) {
+    if (b.hero || b.gallery) {
       try {
         const src = await downloadFigure(b.uri, kind, slug, ++figN)
-        hero.push({ src, caption: b.caption || '' })
+        ;(b.hero ? hero : gallery).push({ src, caption: b.caption || '' })
       } catch (e) {
-        console.warn(`   header photo skipped (${kind}/${slug}): ${e.message}`)
+        console.warn(`   photo skipped (${kind}/${slug}): ${e.message}`)
       }
       continue
     }
@@ -316,18 +363,23 @@ async function blocksToMarkdown(blocks, kind, slug) {   // Tree page header: hea
         const src = await downloadFigure(b.uri, kind, slug, ++figN)
         const hint = b.group ? 'group' : b.float ? `float-${b.float}` : ''
         const title = hint ? ` "${hint}"` : ''
-        lines.push(`![${(b.caption || '').replace(/[\[\]]/g, '')}](${src}${title})`)
+        const md = `![${(b.caption || '').replace(/[\[\]]/g, '')}](${src}${title})`
+        // Photos from one table stay together so the site can show them side by side.
+        if (b.group && lastWasGroup) lines[lines.length - 1] += '\n' + md
+        else lines.push(md)
+        lastWasGroup = !!b.group
       } catch (e) {
         console.warn(`   figure skipped (${kind}/${slug}): ${e.message}`)
       }
       continue
     }
-    if (b.consumed || b.isMarker) continue
+    lastWasGroup = false
+    if (b.type !== 'para' || b.consumed || b.isMarker) continue
     if (b.heading) lines.push(b.heading + b.md)
     else if (b.bullet) lines.push('- ' + b.md)
     else lines.push(b.md)
   }
-    return { body: lines.join('\n\n').trim(), title, byline, hero }
+  return { body: lines.join('\n\n').trim(), title, byline, intro, hero, gallery }
 }
 
 async function docUrlToMarkdown(url, kind, slug) {
@@ -340,7 +392,7 @@ async function docUrlToMarkdown(url, kind, slug) {
   const w = await blocksToMarkdown(blocks, kind, slug)
   const notes = footnotesToMarkdown(data)
   if (notes && w.body) w.body = `${w.body}\n\n${notes}`
-  return w.body || w.hero.length ? w : null
+  return w.body || w.hero.length || w.intro ? w : null
 }
 
 // ---- main ----
@@ -350,6 +402,7 @@ async function main() {
 
   const trees = await readTab('Sheet1')
   const species = await readTab('Species')
+  const topics = await readTab('Topics')
 
   const TREE_WRITEUPS = {}
   const SPECIES_WRITEUPS = {}
@@ -367,6 +420,24 @@ async function main() {
     if (w?.body) SPECIES_WRITEUPS[slug] = { body: w.body }
   }
 
+  // Topics tab: ID | Title | Link  (headers can be in any capitalization)
+  const TOPIC_WRITEUPS = {}
+  const col = (row, name) => {
+    const key = Object.keys(row).find((k) => k.trim().toLowerCase() === name)
+    return String((key && row[key]) || '').trim()
+  }
+  for (const t of topics) {
+    const id = col(t, 'id').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const link = col(t, 'link')
+    if (!id || !link) continue
+    try {
+      const w = await docUrlToMarkdown(link, 'topics', id)
+      if (w) TOPIC_WRITEUPS[id] = { ...w, name: col(t, 'title') || w.title || id }
+    } catch (e) {
+      console.warn(`   ⚠ skipped topic ${id}: ${e.message}`)
+    }
+  }
+
   const SPECIES_SLUGS = {}
   for (const s of species) {
     const name = String(s.name || '').trim()
@@ -378,7 +449,8 @@ async function main() {
   const out = banner +
     `export const TREE_WRITEUPS = ${JSON.stringify(TREE_WRITEUPS, null, 2)}\n\n` +
     `export const SPECIES_WRITEUPS = ${JSON.stringify(SPECIES_WRITEUPS, null, 2)}\n\n` +
-    `export const SPECIES_SLUGS = ${JSON.stringify(SPECIES_SLUGS, null, 2)}\n`
+    `export const SPECIES_SLUGS = ${JSON.stringify(SPECIES_SLUGS, null, 2)}\n\n` +
+    `export const TOPIC_WRITEUPS = ${JSON.stringify(TOPIC_WRITEUPS, null, 2)}\n`
   fs.writeFileSync(OUT_JS, out)
 }
 
