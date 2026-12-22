@@ -86,6 +86,27 @@ function styleRun(text, ts) {
   return t
 }
 
+// Google Docs footnotes → Markdown footnotes ("[^id]" in the text, "[^id]: note" at the end).
+// The website numbers them, links each number to its note, and links each note back.
+const footnoteLabel = (id) => 'n' + String(id).replace(/[^A-Za-z0-9]/g, '')
+
+function footnotesToMarkdown(doc) {
+  const out = []
+  for (const [id, fn] of Object.entries(doc.footnotes || {})) {
+    let md = ''
+    for (const el of fn.content || []) {
+      for (const pe of el.paragraph?.elements || []) {
+        const clean = (pe.textRun?.content || '').replace(/\n/g, ' ')
+        if (clean.trim()) md += styleRun(clean, pe.textRun.textStyle || {})
+        else md += clean
+      }
+    }
+    md = md.replace(/\s+/g, ' ').trim()
+    if (md) out.push(`[^${footnoteLabel(id)}]: ${md}`)
+  }
+  return out.join('\n')
+}
+
 const HEADING_PREFIX = {
   HEADING_1: '# ', HEADING_2: '## ', HEADING_3: '### ',
   HEADING_4: '#### ', HEADING_5: '##### ', HEADING_6: '###### ',
@@ -180,7 +201,9 @@ function docToBlocks(doc) {
         if (!ts.italic) allItalic = false
         md += styleRun(clean, ts)
         plain += clean
-      } else if (pe.inlineObjectElement) {
+        } else if (pe.footnoteReference) {
+        md += `[^${footnoteLabel(pe.footnoteReference.footnoteId)}]` 
+        } else if (pe.inlineObjectElement) {
         const io = inlineObjects[pe.inlineObjectElement.inlineObjectId]
         const uri = io?.inlineObjectProperties?.embeddedObject?.imageProperties?.contentUri
         if (uri) imageUri = uri
@@ -315,6 +338,8 @@ async function docUrlToMarkdown(url, kind, slug) {
   const blocks = docToBlocks(data)
   if (!hasRealContent(blocks)) return null 
   const w = await blocksToMarkdown(blocks, kind, slug)
+  const notes = footnotesToMarkdown(data)
+  if (notes && w.body) w.body = `${w.body}\n\n${notes}`
   return w.body || w.hero.length ? w : null
 }
 
