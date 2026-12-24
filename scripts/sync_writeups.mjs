@@ -268,6 +268,7 @@ async function blocksToMarkdown(blocks, kind, slug) {
   let title = null
   let byline = null
   let intro = ''
+  let abstract = ''
   if (kind === 'trees') {
     let i = 0
     if (blocks[i]?.type === 'para' && blocks[i].heading) {
@@ -323,6 +324,25 @@ async function blocksToMarkdown(blocks, kind, slug) {
     }
     intro = introParas.join('\n\n')
     if (isPara(blocks[i]) && /^[*\s]{3,}$/.test(blocks[i].plain)) blocks[i].consumed = true // the *** divider
+
+    // The abstract only shows in the hover preview on the Topics page, not in the article.
+    // In the Doc: a paragraph starting "Abstract:", or a heading "Abstract" with paragraphs under it.
+    const a = blocks.findIndex((b) => isPara(b) && !b.consumed &&
+      (b.heading ? /^abstract[:.]?$/i.test(b.plain) : /^abstract\s*[:.\-–—]/i.test(b.plain)))
+    if (a >= 0) {
+      const parts = []
+      if (blocks[a].heading) {
+        blocks[a].consumed = true
+        for (let k = a + 1; isPara(blocks[k]) && !blocks[k].heading && !/^[*\s]{3,}$/.test(blocks[k].plain); k++) {
+          parts.push(blocks[k].plain)
+          blocks[k].consumed = true
+        }
+      } else {
+        parts.push(blocks[a].plain.replace(/^abstract\s*[:.\-–—]\s*/i, ''))
+        blocks[a].consumed = true
+      }
+      abstract = parts.join(' ').replace(/\s+/g, ' ').trim()
+    }
 
     // Photos after a heading called "Gallery" go to the carousel at the bottom.
     const g = blocks.findIndex((b) => isPara(b) && b.heading && /^gallery$/i.test(b.plain))
@@ -388,7 +408,7 @@ async function blocksToMarkdown(blocks, kind, slug) {
     else if (b.bullet) lines.push('- ' + b.md)
     else lines.push(b.md)
   }
-  return { body: lines.join('\n\n').trim(), title, byline, intro, hero, gallery }
+  return { body: lines.join('\n\n').trim(), title, byline, intro, abstract, hero, gallery }
 }
 
 async function docUrlToMarkdown(url, kind, slug) {
