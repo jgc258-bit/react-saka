@@ -35,7 +35,8 @@ function buildSpecies() {
   for (const [name, trees] of groups) {
     const slug = SPECIES_SLUGS[name] || slugify(name)
     if (!slug) continue
-    const docBody = SPECIES_WRITEUPS[slug]?.body || null
+    const writeup = SPECIES_WRITEUPS[slug] || null
+    const docBody = writeup?.body || null
     const heroFromTree = trees.find((t) => t.image)?.image || null
     list.push({
       slug,
@@ -46,6 +47,7 @@ function buildSpecies() {
       isMarkdown: Boolean(docBody),
       figures: [],
       hasWriteup: Boolean(docBody),
+      writeup, // title, byline, intro, hero, gallery and body from the species Doc
       trees,
       treeCount: trees.length,
     })
