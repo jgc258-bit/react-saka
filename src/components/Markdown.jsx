@@ -1,9 +1,20 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import Lightbox from './Lightbox.jsx'
 
+// What to show just above the Notes (see beforeNotes below).
+const BeforeNotes = createContext(null)
+function NotesSection(props) {
+  const extra = useContext(BeforeNotes)
+  const rest = { ...props }
+  delete rest.node
+  const isNotes = 'data-footnotes' in rest || /footnotes/.test(rest.className || '')
+  return isNotes && extra ? <>{extra}<section {...rest} /></> : <section {...rest} />
+}
+
 const components = {
+  section: NotesSection,
   // A paragraph that is just an image will render the figure directly.
   // Several photos together (a photo table in the Doc) sit side by side.
   p({ node, children }) {
@@ -77,17 +88,6 @@ export default function Markdown({ children, beforeNotes = null }) {
   const [zoom, setZoom] = useState(null)
   if (!children) return null
   const hasNotes = /^\[\^[^\]]+\]:/m.test(children)
-  const comps = beforeNotes && hasNotes
-    ? {
-        ...components,
-        section: (props) => {
-          const rest = { ...props }
-          delete rest.node
-          const isNotes = 'data-footnotes' in rest || /footnotes/.test(rest.className || '')
-          return isNotes ? <>{beforeNotes}<section {...rest} /></> : <section {...rest} />
-        },
-      }
-    : components
   // Clicking a photo opens it full screen.
   const onClick = (e) => {
     const img = e.target.closest?.('figure img')
@@ -95,13 +95,15 @@ export default function Markdown({ children, beforeNotes = null }) {
   }
   return (
     <div className="saka-markdown" onClick={onClick}>
+      <BeforeNotes.Provider value={hasNotes ? beforeNotes : null}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         remarkRehypeOptions={{ footnoteLabel: 'Notes' }}
-        components={comps}
+        components={components}
       >
         {children}
       </ReactMarkdown>
+      </BeforeNotes.Provider>
       <div className="clear-both" />
       {beforeNotes && !hasNotes && beforeNotes}
       <Lightbox photo={zoom} onClose={() => setZoom(null)} />
