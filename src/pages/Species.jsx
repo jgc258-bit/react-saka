@@ -1,122 +1,69 @@
-import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { species } from '../data/species.js'
-import { allSitesLabel } from '../data/trees.js'
-import Pagination from '../components/Pagination.jsx'
-import { usePagination } from '../hooks/usePagination.js'
-import { MagnifyingGlassIcon } from '@heroicons/react/24/outline'
+import { allTrees } from './trees.js'
+import { SPECIES_WRITEUPS, SPECIES_SLUGS } from './writeups.generated.js'
 
-function SpeciesCard({ item }) {
-  return (
-    <Link
-      to={`/species/${item.slug}`}
-      className="group block rounded-2xl overflow-hiddentransition-colors duration-300 hover:shadow-xl"
-    >
-
-      <div className="relative overflow-hidden bg-forest-900" style={{ aspectRatio: '4/3' }}>
-        {item.image ? (
-          <img
-            src={item.image}
-            alt={item.name}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <img src="/saka-logo.svg" alt="Sacred Canopy" className="w-24 opacity-30" />
-          </div>
-        )}
-        {item.hasWriteup && (
-          <span className="absolute top-3 left-3 bg-sand-100 text-forest-900 text-xs font-semibold px-2.5 py-1 rounded-full">
-            Featured
-          </span>
-        )}
-      </div>
-
-      <div className="px-4 py-3 bg-slate-50">
-        <p className="ttext-slate-900 text-base font-bold leading-snug">{item.name}</p>
-        <p className="text-forest-800 text-sm italic font-light mt-1 leading-tight">{item.scientific}</p>
-        <p className="text-forest-900 text-sm font-light mt-0.5 leading-tight">
-          {item.treeCount} {item.treeCount === 1 ? 'tree' : 'trees'} documented
-        </p>
-      </div>
-    </Link>
-  )
+function slugify(s) {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
 }
 
-export default function Species() {
-  const [search, setSearch] = useState('')
+function deriveScientific(trees) {
+  const counts = {}
+  trees.forEach((t) => {
+    const s = (t.species || '').trim()
+    if (s) counts[s] = (counts[s] || 0) + 1
+  })
+  const entries = Object.entries(counts)
+  if (entries.length === 0) return null
+  entries.sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+  return entries[0][0]
+}
 
-  const filtered = useMemo(() => {
-    if (!search) return species
-    const q = search.toLowerCase()
-    return species.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        (s.scientific || '').toLowerCase().includes(q),
-    )
-  }, [search])
+function buildSpecies() {
+  const groups = new Map()
+  for (const tree of allTrees) {
+    const name = (tree.vernacular || '').trim()
+    if (!name) continue
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(tree)
+  }
 
-  const { page, setPage, pageSize, setPageSize, totalPages, totalItems, paged } =
-    usePagination(filtered, [search])
+  const list = []
+  for (const [name, trees] of groups) {
+    const slug = SPECIES_SLUGS[name] || slugify(name)
+    if (!slug) continue
+    const writeup = SPECIES_WRITEUPS[slug] || null
+    const docBody = writeup?.body || null
+    const heroFromTree = trees.find((t) => t.image)?.image || null
+    list.push({
+      slug,
+      name,
+      scientific: deriveScientific(trees),
+      image: heroFromTree,
+      body: docBody,
+      isMarkdown: Boolean(docBody),
+      figures: [],
+      hasWriteup: Boolean(docBody),
+      writeup, // title, byline, intro, hero, gallery and body from the species Doc
+      trees,
+      treeCount: trees.length,
+    })
+  }
 
-  return (
-    <div className="min-h-screen bg-white font-sans">
-      <div className="bg-sand-50 border-b border-sand-200 pt-24 pb-6 px-6">
-        <div className="max-w-6xl mx-auto">
-          <h1 className="text-3xl font-bold text-bark-900 mb-1">Species</h1>
-          <p className="text-bark-400 text-sm">{species.length} tree species documented in {allSitesLabel}, Bali</p>
-        </div>
-      </div>
-
-      <div className="sticky top-16 z-30 bg-white border-b border-sand-200 shadow-sm">
-        <div className="max-w-6xl mx-auto px-6 py-3 flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-bark-400" strokeWidth={2} />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search species..."
-              className="pl-8 pr-3 py-1.5 text-xs border border-sand-300 bg-white text-bark-700 focus:outline-none focus:border-forest-400 w-48"
-            />
-          </div>
-          {search && (
-            <button
-              onClick={() => setSearch('')}
-              className="text-xs text-bark-400 hover:text-bark-700 underline transition-colors px-1"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-6 py-8">
-        {filtered.length === 0 ? (
-          <div className="text-center py-20 text-bark-400">
-            <p className="text-lg">No species match your search.</p>
-            <button onClick={() => setSearch('')} className="mt-4 text-sm text-forest-600 underline">
-              Clear search
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {paged.map((item) => (
-                <SpeciesCard key={item.slug} item={item} />
-              ))}
-            </div>
-            <Pagination
-              currentPage={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              onPageChange={setPage}
-              pageSize={pageSize}
-              onPageSizeChange={setPageSize}
-            />
-          </>
-        )}
-      </div>
-    </div>
+  list.sort(
+    (a, b) =>
+      Number(b.hasWriteup) - Number(a.hasWriteup) ||
+      b.treeCount - a.treeCount ||
+      a.name.localeCompare(b.name),
   )
+  return list
+}
+
+export const species = buildSpecies()
+
+export function getSpeciesBySlug(slug) {
+  return species.find((s) => s.slug === slug) ?? null
 }
