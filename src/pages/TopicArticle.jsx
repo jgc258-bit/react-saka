@@ -81,13 +81,24 @@ function useContents(ref, body) {
   useEffect(() => {
     const root = ref.current
     if (!root) return
-    const hs = [...root.querySelectorAll('h2, h3, h4, h5')].filter((h) => !h.closest('section.footnotes, [data-footnotes]') && h.textContent.trim())
+    // Subheadings, plus anything marked data-toc (the photo carousel), in page order.
+    const hs = [...root.querySelectorAll('h2, h3, h4, h5, [data-toc]')].filter(
+      (h) => h.dataset.toc || (!h.closest('section.footnotes, [data-footnotes]') && h.textContent.trim()),
+    )
     hs.forEach((h, i) => {
       h.id = h.id || `section-${i + 1}`
       h.style.scrollMarginTop = '96px'
     })
-    const top = Math.min(...hs.map((h) => Number(h.tagName[1])))
-    setItems(hs.map((h) => ({ id: h.id, text: h.textContent.trim().replace(/[.:]$/, ''), sub: Number(h.tagName[1]) > top })))
+    const level = (h) => (h.dataset.toc ? 0 : Number(h.tagName[1]))
+    const top = Math.min(...hs.filter((h) => !h.dataset.toc).map(level))
+    setItems(
+      hs.map((h) => ({
+        id: h.id,
+        text: h.dataset.toc || h.textContent.trim().replace(/[.:]$/, ''),
+        extra: !!h.dataset.toc, // e.g. Photos: listed without a number
+        sub: !h.dataset.toc && level(h) > top,
+      })),
+    )
     const onScroll = () => {
       let cur = null
       for (const h of hs) if (h.getBoundingClientRect().top < 140) cur = h.id
@@ -105,7 +116,7 @@ function ContentsList({ items, active, onPick }) {
   return (
     <ol className="flex flex-col gap-1 text-sm">
       {items.map((it) => {
-        if (!it.sub) n++
+        if (!it.sub && !it.extra) n++
         const on = it.id === active
         return (
           <li key={it.id}>
@@ -120,7 +131,7 @@ function ContentsList({ items, active, onPick }) {
                 on ? 'border-forest-600 text-forest-800 font-semibold' : 'border-transparent text-bark-500 hover:text-forest-700'
               }`}
             >
-              {!it.sub && <span className="tabular-nums">{n}.</span>}
+              {!it.sub && !it.extra && <span className="tabular-nums">{n}.</span>}
               <span>{it.text}</span>
             </a>
           </li>
@@ -139,7 +150,7 @@ export default function TopicArticle({ writeup }) {
   const { items, active } = useContents(bodyRef, writeup.body)
 
   const carousel = photos.length > 1 && (
-    <section className="clear-both my-12">
+    <section id="photos" data-toc="Photos" className="clear-both my-12 scroll-mt-24">
       <p className="text-forest-800 font-bold text-sm uppercase tracking-widest mb-4">Photos</p>
       <PhotoCarousel photos={photos} />
     </section>
