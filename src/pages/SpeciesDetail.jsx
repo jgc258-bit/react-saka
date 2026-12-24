@@ -2,6 +2,7 @@ import { useParams, Link, Navigate } from 'react-router-dom'
 import { getSpeciesBySlug } from '../data/species.js'
 import { formatSites } from '../data/trees.js'
 import Markdown from '../components/Markdown.jsx'
+import TopicArticle from './TopicArticle.jsx'
 import { ArrowLeftIcon } from '@heroicons/react/24/outline'
 
 const PLACEHOLDER = '/saka-logo.svg'
@@ -35,6 +36,43 @@ export default function SpeciesDetail() {
   const item = getSpeciesBySlug(slug)
 
   if (!item) return <Navigate to="/species" replace />
+
+  const treesSection = (
+    <div className="border-t border-sand-200 bg-sand-50">
+      <div className="max-w-7xl mx-auto px-6 py-10">
+        <h2 className="text-forest-800 font-bold text-sm uppercase tracking-widest mb-5">
+          {item.name} trees we&rsquo;ve documented
+        </h2>
+        <div className="flex gap-5 overflow-x-auto pb-3 -mx-6 px-6">
+          {item.trees.map((tree) => (
+            <DocumentedTree key={tree.id} tree={tree} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+
+  // Species with a Doc use the same layout as the topic pages.
+  if (item.writeup) {
+    const w = item.writeup
+    const hero = w.hero?.length ? w.hero : item.image ? [{ src: item.image, caption: '' }] : []
+    return (
+      <TopicArticle
+        key={slug}
+        writeup={{ ...w, hero, name: item.name, title: item.name }}
+        backTo="/species"
+        backLabel="All Species"
+        subtitle={
+          <>
+            {item.scientific && <span className="italic">{item.scientific}</span>}
+            {item.scientific && ' · '}
+            {item.treeCount} {item.treeCount === 1 ? 'tree' : 'trees'} documented in {formatSites(item.trees)}, Bali
+          </>
+        }
+        after={treesSection}
+      />
+    )
+  }
 
   const paragraphs = item.body ? item.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean) : []
 
@@ -93,18 +131,7 @@ export default function SpeciesDetail() {
         </div>
       </div>
 
-      <div className="border-t border-sand-200 bg-sand-50">
-        <div className="max-w-7xl mx-auto px-6 py-10">
-          <h2 className="text-forest-800 font-bold text-sm uppercase tracking-widest mb-5">
-            {item.name} trees we&rsquo;ve documented
-          </h2>
-          <div className="flex gap-5 overflow-x-auto pb-3 -mx-6 px-6">
-            {item.trees.map((tree) => (
-              <DocumentedTree key={tree.id} tree={tree} />
-            ))}
-          </div>
-        </div>
-      </div>
+      {treesSection}
     </div>
   )
 }
