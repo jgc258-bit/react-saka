@@ -46,6 +46,7 @@ const components = {
   h1: ({ children }) => <h2 className="text-forest-800 font-bold text-2xl mt-8 mb-4">{children}</h2>,
   h2: ({ children }) => <h3 className="text-forest-800 font-bold text-xl mt-8 mb-3">{children}</h3>,
   h3: ({ children }) => <h4 className="text-forest-700 font-bold text-lg mt-6 mb-2">{children}</h4>,
+  h4: ({ children }) => <h5 className="text-forest-700 font-semibold text-base mt-5 mb-2">{children}</h5>,
     a: (props) => {
     const { href = '', children } = props
     const rest = { ...props }
@@ -70,9 +71,23 @@ const components = {
   ),
 }
 
-export default function Markdown({ children }) {
+// beforeNotes (optional): something to show just above the Notes at the end,
+// or at the very end if there are no notes. Used for the topic photo carousel.
+export default function Markdown({ children, beforeNotes = null }) {
   const [zoom, setZoom] = useState(null)
   if (!children) return null
+  const hasNotes = /^\[\^[^\]]+\]:/m.test(children)
+  const comps = beforeNotes && hasNotes
+    ? {
+        ...components,
+        section: (props) => {
+          const rest = { ...props }
+          delete rest.node
+          const isNotes = 'data-footnotes' in rest || /footnotes/.test(rest.className || '')
+          return isNotes ? <>{beforeNotes}<section {...rest} /></> : <section {...rest} />
+        },
+      }
+    : components
   // Clicking a photo opens it full screen.
   const onClick = (e) => {
     const img = e.target.closest?.('figure img')
@@ -80,14 +95,15 @@ export default function Markdown({ children }) {
   }
   return (
     <div className="saka-markdown" onClick={onClick}>
-     <ReactMarkdown
+      <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         remarkRehypeOptions={{ footnoteLabel: 'Notes' }}
-        components={components}
+        components={comps}
       >
         {children}
       </ReactMarkdown>
       <div className="clear-both" />
+      {beforeNotes && !hasNotes && beforeNotes}
       <Lightbox photo={zoom} onClose={() => setZoom(null)} />
     </div>
   )
