@@ -77,13 +77,25 @@ function isPlaceholderGray(ts) {
     Math.abs(c.red - c.green) < 0.06 && Math.abs(c.green - c.blue) < 0.06
 }
 
+// Superscript numbers typed into the text (hand-made footnote numbers) → ¹²³
+const SUPER = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', ',': '˒', '-': '⁻' }
+
 function styleRun(text, ts) {
-  let t = text
-  if (ts.bold) t = `**${t}**`
-  if (ts.italic) t = `_${t}_`
+  // Spaces stay outside the * marks, or the italics/bold don't show on the site
+  // (e.g. "_litsusu, _a" used to show the underscores).
+  const m = text.match(/^(\s*)([\s\S]*?)(\s*)$/)
+  const [, lead, core, trail] = m
+  if (!core) return text
+  let t = core
+  if (ts.baselineOffset === 'SUPERSCRIPT' && /^[\d,\s-]+$/.test(t)) {
+    t = [...t].map((ch) => SUPER[ch] ?? ch).join('')
+  }
+  if (ts.bold && ts.italic) t = `***${t}***`
+  else if (ts.bold) t = `**${t}**`
+  else if (ts.italic) t = `*${t}*`
   const url = ts.link?.url
   if (url) t = `[${t}](${url})`
-  return t
+  return lead + t + trail
 }
 
 // Google Docs footnotes → Markdown footnotes ("[^id]" in the text, "[^id]: note" at the end).
@@ -260,9 +272,9 @@ async function downloadFigure(uri, kind, slug, n) {
   return `${IMG_URL_BASE}/${kind}/${slug}/${name}`
 }
 
-async function blocksToMarkdown(blocks, kind, slug) {
+async function blocksToMarkdown(blocks, kind, slug, name = '') {
   // Title/Subtitle-styled lines (e.g. the tree ID) are only used on topic pages.
-  if (kind !== 'topics') blocks = blocks.filter((b) => b.type !== 'docTitle' && b.type !== 'docSubtitle')
+  if (kind !== 'topics' && kind !== 'species') blocks = blocks.filter((b) => b.type !== 'docTitle' && b.type !== 'docSubtitle')
 
   // Tree page header: heading → byline → image table, at the top of the Doc.
   let title = null
@@ -289,7 +301,7 @@ async function blocksToMarkdown(blocks, kind, slug) {
   }
 
   // Topic page header: title → author → (banner photo) → italic intro → ***
-  if (kind === 'topics') {
+  if (kind === 'topics' || kind === 'species') {
     let i = 0
     const isPara = (b) => b?.type === 'para'
     // A title split over several lines in the Doc is joined back into one.
@@ -299,7 +311,10 @@ async function blocksToMarkdown(blocks, kind, slug) {
       blocks[i].consumed = true
       i++
     }
-    if (!titleParts.length && isPara(blocks[i]) && blocks[i].heading) {
+    // Species Docs often start with a normal-text line like "Bintawas, Wrightia pubescens".
+    const startsWithName = (b) => kind === 'species' && name && isPara(b) && !b.italicOnly &&
+      b.plain.length <= 120 && b.plain.toLowerCase().startsWith(name.toLowerCase().split(/[\s/(]/)[0])
+    if (!titleParts.length && isPara(blocks[i]) && (blocks[i].heading || startsWithName(blocks[i]))) {
       titleParts.push(blocks[i].plain)
       blocks[i].consumed = true
       i++
@@ -411,14 +426,14 @@ async function blocksToMarkdown(blocks, kind, slug) {
   return { body: lines.join('\n\n').trim(), title, byline, intro, abstract, hero, gallery }
 }
 
-async function docUrlToMarkdown(url, kind, slug) {
+async function docUrlToMarkdown(url, kind, slug, name = '') {
   const id = docIdFromUrl(url)
   if (!id) return null
   fs.rmSync(path.join(IMG_ROOT, kind, slug), { recursive: true, force: true })
   const { data } = await docs.documents.get({ documentId: id })
   const blocks = docToBlocks(data)
   if (!hasRealContent(blocks)) return null 
-  const w = await blocksToMarkdown(blocks, kind, slug)
+  const w = await blocksToMarkdown(blocks, kind, slug, name)
   const notes = footnotesToMarkdown(data)
   if (notes && w.body) w.body = `${w.body}\n\n${notes}`
   return w.body || w.hero.length || w.intro ? w : null
@@ -442,19 +457,27 @@ async function main() {
     const w = await docUrlToMarkdown(t.writeup_doc, 'trees', id)
     if (w) TREE_WRITEUPS[id] = w
   }
-  for (const s of species) {
-    const slug = String(s.slug || '').trim()
-    if (!slug || !s.doc_url) continue
-    const w = await docUrlToMarkdown(s.doc_url, 'species', slug)
-    if (w?.body) SPECIES_WRITEUPS[slug] = { body: w.body }
-  }
-
-  // Topics tab: ID | Title | Link  (headers can be in any capitalization)
-  const TOPIC_WRITEUPS = {}
+  // Headers are matched in any capitalization.
   const col = (row, name) => {
     const key = Object.keys(row).find((k) => k.trim().toLowerCase() === name)
     return String((key && row[key]) || '').trim()
   }
+  // Species tab: slug (or "web address tail") | name | doc_url
+  const speciesSlug = (s) => col(s, 'slug') || col(s, 'web address tail')
+  for (const s of species) {
+    const slug = speciesSlug(s)
+    const link = col(s, 'doc_url')
+    if (!slug || !link) continue
+    try {
+      const w = await docUrlToMarkdown(link, 'species', slug, col(s, 'name'))
+      if (w) SPECIES_WRITEUPS[slug] = w
+    } catch (e) {
+      console.warn(`   ⚠ skipped species ${slug}: ${e.message}`)
+    }
+  }
+
+  // Topics tab: ID | Title | Link  (headers can be in any capitalization)
+  const TOPIC_WRITEUPS = {}
   for (const t of topics) {
     const id = col(t, 'id').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     const link = col(t, 'link')
@@ -469,8 +492,8 @@ async function main() {
 
   const SPECIES_SLUGS = {}
   for (const s of species) {
-    const name = String(s.name || '').trim()
-    const slug = String(s.slug || '').trim()
+    const name = col(s, 'name')
+    const slug = speciesSlug(s)
     if (name && slug) SPECIES_SLUGS[name] = slug
   }
 
