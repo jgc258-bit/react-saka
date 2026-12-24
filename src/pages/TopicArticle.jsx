@@ -141,7 +141,9 @@ function ContentsList({ items, active, onPick }) {
   )
 }
 
-export default function TopicArticle({ writeup }) {
+// Also used for species pages: backTo/backLabel change the back link, subtitle goes under
+// the author line, and after is shown at the bottom of the page.
+export default function TopicArticle({ writeup, backTo = '/topics', backLabel = 'All Topics', subtitle = null, after = null }) {
   const hero = writeup.hero || []
   const banner = hero[0]
   const photos = allPhotos(writeup)
@@ -171,13 +173,13 @@ export default function TopicArticle({ writeup }) {
             {banner && <div aria-hidden className="absolute -inset-x-10 -inset-y-8 bg-black/35 blur-2xl rounded-[3rem]" />}
             <div className="relative">
               <Link
-                to="/topics"
+                to={backTo}
                 className={`text-sm uppercase tracking-wider inline-flex items-center gap-1.5 mb-4 ${
                   banner ? 'text-white/90 [text-shadow:0_1px_4px_rgba(0,0,0,.6)]' : 'text-bark-400 hover:text-forest-700'
                 }`}
               >
                 <ArrowLeftIcon className="w-3.5 h-3.5" strokeWidth={2.5} />
-                All Topics
+                {backLabel}
               </Link>
               <h1
                 className={`text-4xl sm:text-5xl font-bold leading-tight ${
@@ -194,6 +196,11 @@ export default function TopicArticle({ writeup }) {
                 >
                   {writeup.byline}
                 </p>
+              )}
+              {subtitle && (
+                <div className={`mt-2 text-base sm:text-lg ${banner ? 'text-white/90 [text-shadow:0_1px_4px_rgba(0,0,0,.8)]' : 'text-bark-500'}`}>
+                  {subtitle}
+                </div>
               )}
             </div>
           </div>
@@ -231,6 +238,7 @@ export default function TopicArticle({ writeup }) {
           </div>
         </article>
       </div>
+      {after}
     </div>
   )
 }
