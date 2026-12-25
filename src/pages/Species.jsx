@@ -35,9 +35,11 @@ function SpeciesCard({ item }) {
       <div className="px-4 py-3 bg-slate-50">
         <p className="ttext-slate-900 text-base font-bold leading-snug">{item.name}</p>
         <p className="text-forest-800 text-sm italic font-light mt-1 leading-tight">{item.scientific}</p>
-        <p className="text-forest-900 text-sm font-light mt-0.5 leading-tight">
-          {item.treeCount} {item.treeCount === 1 ? 'tree' : 'trees'} documented
-        </p>
+        {item.treeCount > 0 && (
+          <p className="text-forest-900 text-sm font-light mt-0.5 leading-tight">
+            {item.treeCount} {item.treeCount === 1 ? 'tree' : 'trees'} documented
+          </p>
+        )}
       </div>
     </Link>
   )
