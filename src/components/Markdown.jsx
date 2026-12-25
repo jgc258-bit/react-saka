@@ -13,6 +13,34 @@ function NotesSection(props) {
   return isNotes && extra ? <>{extra}<section {...rest} /></> : <section {...rest} />
 }
 
+// One photo with its caption. notes: footnote numbers that were in the caption.
+function Figure({ src, alt, title, notes = null }) {
+  const t = title || ''
+  const group = t.includes('group')
+  const cls = group
+    ? 'flex-1 min-w-0'
+    : t.includes('float-right')
+      ? 'sm:float-right sm:w-2/5 sm:ml-6 mb-4'
+      : t.includes('float-left')
+        ? 'sm:float-left sm:w-2/5 sm:mr-6 mb-4'
+        : 'my-6 max-w-lg mx-auto'
+  return (
+    <figure className={`${cls} border border-sand-200 bg-sand-50`}>
+      <img
+        src={src}
+        alt={alt || ''}
+        className={`w-full cursor-zoom-in bg-white ${group ? 'h-56 sm:h-64 object-cover' : 'max-h-[75vh] object-contain'}`}
+      />
+      {(alt || notes) && (
+        <figcaption className="text-bark-400 text-xs italic text-center leading-snug px-3 py-2 border-t border-sand-200">
+          {alt}
+          {notes}
+        </figcaption>
+      )}
+    </figure>
+  )
+}
+
 const components = {
   section: NotesSection,
   // A paragraph that is just an image will render the figure directly.
@@ -20,6 +48,18 @@ const components = {
   p({ node, children }) {
     const kids = node?.children || []
     const imgs = kids.filter((c) => c.tagName === 'img')
+    // One photo followed by note numbers (a footnote in its caption): the numbers go in the caption.
+    const hasSups = kids.some((c) => c.tagName === 'sup')
+    if (imgs.length === 1 && hasSups &&
+      kids.every((c) => c.tagName === 'img' || c.tagName === 'sup' || (c.type === 'text' && !c.value.trim()))) {
+      const list = Array.isArray(children) ? children : [children]
+      const imgEl = list.find((k) => k?.props?.src)
+      const notes = list.filter((k) => k?.type === 'sup' || k?.props?.node?.tagName === 'sup')
+      if (imgEl) {
+        const { src, alt, title } = imgEl.props
+        return <Figure src={src} alt={alt} title={title} notes={notes} />
+      }
+    }
     const onlyImages = imgs.length > 0 &&
       kids.every((c) => c.tagName === 'img' || (c.type === 'text' && !c.value.trim()))
     if (onlyImages && imgs.length > 1) {
@@ -29,31 +69,7 @@ const components = {
     return <p className="text-bark-600 text-lg leading-relaxed mb-5">{children}</p>
   },
 
-  img({ src, alt, title }) {
-    const t = title || ''
-    const group = t.includes('group')
-    const cls = group
-      ? 'flex-1 min-w-0'
-      : t.includes('float-right')
-        ? 'sm:float-right sm:w-2/5 sm:ml-6 mb-4'
-        : t.includes('float-left')
-          ? 'sm:float-left sm:w-2/5 sm:mr-6 mb-4'
-          : 'my-6 max-w-lg mx-auto'
-    return (
-      <figure className={`${cls} border border-sand-200 bg-sand-50`}>
-        <img
-          src={src}
-          alt={alt || ''}
-          className={`w-full cursor-zoom-in bg-white ${group ? 'h-56 sm:h-64 object-cover' : 'max-h-[75vh] object-contain'}`}
-        />
-        {alt && (
-          <figcaption className="text-bark-400 text-xs italic text-center leading-snug px-3 py-2 border-t border-sand-200">
-            {alt}
-          </figcaption>
-        )}
-      </figure>
-    )
-  },
+  img: (props) => <Figure {...props} />,
   h1: ({ children }) => <h2 className="text-forest-800 font-bold text-2xl mt-8 mb-4">{children}</h2>,
   h2: ({ children }) => <h3 className="text-forest-800 font-bold text-xl mt-8 mb-3">{children}</h3>,
   h3: ({ children }) => <h4 className="text-forest-700 font-bold text-lg mt-6 mb-2">{children}</h4>,
