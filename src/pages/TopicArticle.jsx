@@ -204,8 +204,16 @@ export default function TopicArticle({ writeup, backTo = '/topics', backLabel = 
               )}
             </div>
           </div>
+          {/* The cover photo's caption ("Figure 1. …") sits just under the faded banner. */}
+          {banner?.caption && (
+            <div className="mt-[14vh] text-right">
+              <p className="inline-block max-w-md bg-white/85 rounded px-2.5 py-1 text-bark-600 text-xs italic leading-snug">
+                {banner.caption}
+              </p>
+            </div>
+          )}
           {writeup.intro && (
-            <div className={`topic-intro border-l-4 border-forest-600 pl-5 italic text-bark-800 ${banner ? 'mt-[16vh]' : 'mt-8'}`}>
+            <div className={`topic-intro border-l-4 border-forest-600 pl-5 italic text-bark-800 ${banner?.caption ? 'mt-6' : banner ? 'mt-[16vh]' : 'mt-8'}`}>
               <Markdown>{writeup.intro}</Markdown>
             </div>
           )}
