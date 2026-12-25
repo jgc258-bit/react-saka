@@ -37,7 +37,7 @@ export default function SpeciesDetail() {
 
   if (!item) return <Navigate to="/species" replace />
 
-  const treesSection = (
+  const treesSection = item.treeCount > 0 && (
     <div className="border-t border-sand-200 bg-sand-50">
       <div className="max-w-7xl mx-auto px-6 py-10">
         <h2 className="text-forest-800 font-bold text-sm uppercase tracking-widest mb-5">
@@ -65,8 +65,9 @@ export default function SpeciesDetail() {
         subtitle={
           <>
             {item.scientific && <span className="italic">{item.scientific}</span>}
-            {item.scientific && ' · '}
-            {item.treeCount} {item.treeCount === 1 ? 'tree' : 'trees'} documented in {formatSites(item.trees)}, Bali
+            {item.scientific && item.treeCount > 0 && ' · '}
+            {item.treeCount > 0 &&
+              `${item.treeCount} ${item.treeCount === 1 ? 'tree' : 'trees'} documented in ${formatSites(item.trees)}, Bali`}
           </>
         }
         after={treesSection}
