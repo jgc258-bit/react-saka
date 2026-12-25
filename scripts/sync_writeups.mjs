@@ -202,6 +202,7 @@ function docToBlocks(doc) {
     let hadText = false
     let allItalic = true
     let imageUri = null
+    const notes = []
 
     for (const pe of p.elements || []) {
       if (pe.textRun) {
@@ -210,11 +211,12 @@ function docToBlocks(doc) {
         const clean = (pe.textRun.content || '').replace(/\n/g, '')
         if (!clean) continue
         hadText = true
-        if (!ts.italic) allItalic = false
+        if (!ts.italic && clean.trim()) allItalic = false // a plain space doesn't count
         md += styleRun(clean, ts)
         plain += clean
         } else if (pe.footnoteReference) {
-        md += `[^${footnoteLabel(pe.footnoteReference.footnoteId)}]` 
+        md += `[^${footnoteLabel(pe.footnoteReference.footnoteId)}]`
+        notes.push(footnoteLabel(pe.footnoteReference.footnoteId))
         } else if (pe.inlineObjectElement) {
         const io = inlineObjects[pe.inlineObjectElement.inlineObjectId]
         const uri = io?.inlineObjectProperties?.embeddedObject?.imageProperties?.contentUri
@@ -232,6 +234,7 @@ function docToBlocks(doc) {
       continue
     }
     const trimmed = plain.trim()
+    if (!trimmed && !notes.length) continue // a line of only spaces or tabs
     blocks.push({
       type: 'para',
       md,
@@ -239,6 +242,7 @@ function docToBlocks(doc) {
       heading: HEADING_PREFIX[named] || null,
       italicOnly: allItalic,
       bullet: !!p.bullet,
+      notes,
       isMarker: /^\[\[\s*INSERT IMAGE/i.test(trimmed),
     })
   }
@@ -259,7 +263,11 @@ async function downloadFigure(uri, kind, slug, n) {
   if (!res.ok) throw new Error(`figure fetch ${res.status}`)
   const buf = Buffer.from(await res.arrayBuffer())
   const ct = res.headers.get('content-type') || ''
-  const ext = ct.includes('png') ? 'png'
+  let opaque = false
+  if (ct.includes('png')) {
+    try { opaque = (await sharp(buf).stats()).isOpaque } catch { opaque = false }
+  }
+  const ext = ct.includes('png') ? (opaque ? 'jpg' : 'png')
     : ct.includes('gif') ? 'gif'
     : ct.includes('webp') ? 'webp'
     : 'jpg'
@@ -271,6 +279,12 @@ async function downloadFigure(uri, kind, slug, n) {
   await optimizeImage(dest)
   return `${IMG_URL_BASE}/${kind}/${slug}/${name}`
 }
+
+const AUTO_NUM = '\uE907'
+
+// A line starting "Figure" (or "Fig. 2", or the typo "Figire") counts as a caption even if
+// it isn't all italic. A plain "Fig trees…" sentence does not.
+const isCaptionText = (t) => /^\s*(fig(ure|ire)\b|fig\.\s*\d)/i.test(t || '')
 
 async function blocksToMarkdown(blocks, kind, slug, name = '') {
   // Title/Subtitle-styled lines (e.g. the tree ID) are only used on topic pages.
@@ -314,7 +328,11 @@ async function blocksToMarkdown(blocks, kind, slug, name = '') {
     // Species Docs often start with a normal-text line like "Bintawas, Wrightia pubescens".
     const startsWithName = (b) => kind === 'species' && name && isPara(b) && !b.italicOnly &&
       b.plain.length <= 120 && b.plain.toLowerCase().startsWith(name.toLowerCase().split(/[\s/(]/)[0])
-    if (!titleParts.length && isPara(blocks[i]) && (blocks[i].heading || startsWithName(blocks[i]))) {
+    // ...or a short first line (no full stop) with a short name line under it, e.g.
+    // "Pule, Alstonia scholaris" / "Dylan Carson".
+    const shortLine = (b, max) => isPara(b) && !b.italicOnly && !b.heading && b.plain.length <= max && !/[.!?]$/.test(b.plain)
+    const titleThenAuthor = kind === 'species' && shortLine(blocks[i], 120) && shortLine(blocks[i + 1], 80)
+    if (!titleParts.length && isPara(blocks[i]) && (blocks[i].heading || startsWithName(blocks[i]) || titleThenAuthor)) {
       titleParts.push(blocks[i].plain)
       blocks[i].consumed = true
       i++
@@ -327,8 +345,15 @@ async function blocksToMarkdown(blocks, kind, slug, name = '') {
       blocks[i].consumed = true
       i++
     }
+    let lastHero = null
     while (blocks[i]?.type === 'image') {
       blocks[i].hero = true
+      lastHero = blocks[i]
+      i++
+    }
+    if (lastHero && !lastHero.caption && isPara(blocks[i]) && !blocks[i].heading && isCaptionText(blocks[i].plain)) {
+      lastHero.caption = blocks[i].plain.replace(/\s+/g, ' ').trim()
+      blocks[i].consumed = true
       i++
     }
     const introParas = []
@@ -380,12 +405,27 @@ async function blocksToMarkdown(blocks, kind, slug, name = '') {
       b.consumed = true
       continue
     }
-    if (b.italicOnly && !b.heading && lastImg && !lastImg.caption) {
+    if (lastImg && !lastImg.caption && !b.heading && (b.italicOnly || isCaptionText(b.plain))) {
       lastImg.caption = b.plain.replace(/\s+/g, ' ').trim()
+      lastImg.notes = b.notes || []
       b.consumed = true
-      lastImg = null
     }
+    lastImg = null // a caption has to come right under its photo
   }
+
+  // Automatic figure numbers in the Doc arrive as a blank symbol (U+E907) instead of the
+  // number. Captions that have one are numbered in order, so "Figure  . Flowers" → "Figure 2. Flowers".
+  let autoN = 0
+  for (const b of blocks) {
+    if (b.type === 'image' && b.caption?.includes(AUTO_NUM)) b.caption = b.caption.replace(AUTO_NUM, String(++autoN))
+  }
+  for (const b of blocks) {
+    if (b.caption) b.caption = b.caption.replaceAll(AUTO_NUM, '').replace(/\s+/g, ' ').trim()
+    if (b.type === 'para') b.md = b.md.replaceAll(AUTO_NUM, '')
+  }
+  if (title) title = title.replaceAll(AUTO_NUM, '').trim()
+  if (byline) byline = byline.replaceAll(AUTO_NUM, '').trim()
+  intro = intro.replaceAll(AUTO_NUM, '')
 
   const lines = []
   const hero = []
@@ -407,7 +447,8 @@ async function blocksToMarkdown(blocks, kind, slug, name = '') {
         const src = await downloadFigure(b.uri, kind, slug, ++figN)
         const hint = b.group ? 'group' : b.float ? `float-${b.float}` : ''
         const title = hint ? ` "${hint}"` : ''
-        const md = `![${(b.caption || '').replace(/[\[\]]/g, '')}](${src}${title})`
+        const refs = (b.notes || []).map((n) => `[^${n}]`).join('')
+        const md = `![${(b.caption || '').replace(/[\[\]]/g, '')}](${src}${title})${refs}`
         // Photos from one table stay together so the site can show them side by side.
         if (b.group && lastWasGroup) lines[lines.length - 1] += '\n' + md
         else lines.push(md)
@@ -491,10 +532,16 @@ async function main() {
   }
 
   const SPECIES_SLUGS = {}
+  // Optional "other names" column: other spellings used in Sheet1, separated by commas.
+  // Trees with those names are listed on this species' page.
+  const SPECIES_ALIASES = {}
   for (const s of species) {
     const name = col(s, 'name')
     const slug = speciesSlug(s)
     if (name && slug) SPECIES_SLUGS[name] = slug
+    for (const other of col(s, 'other names').split(',').map((x) => x.trim()).filter(Boolean)) {
+      if (name) SPECIES_ALIASES[other] = name
+    }
   }
 
   const banner = '// AUTO-GENERATED by scripts/sync_writeups.mjs — do not hand-edit.\n\n'
@@ -502,6 +549,7 @@ async function main() {
     `export const TREE_WRITEUPS = ${JSON.stringify(TREE_WRITEUPS, null, 2)}\n\n` +
     `export const SPECIES_WRITEUPS = ${JSON.stringify(SPECIES_WRITEUPS, null, 2)}\n\n` +
     `export const SPECIES_SLUGS = ${JSON.stringify(SPECIES_SLUGS, null, 2)}\n\n` +
+    `export const SPECIES_ALIASES = ${JSON.stringify(SPECIES_ALIASES, null, 2)}\n\n` +
     `export const TOPIC_WRITEUPS = ${JSON.stringify(TOPIC_WRITEUPS, null, 2)}\n`
   fs.writeFileSync(OUT_JS, out)
 }
